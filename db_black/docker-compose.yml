@@ -1,0 +1,16 @@
+services:
+  valores-tela:
+    image: postgres:16
+    container_name: api_BC
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: bc123
+      POSTGRES_DB: black-scholes-db
+    ports:
+      - "5432:5432"
+    volumes:
+      - meus-dados:/var/lib/postgresql/data
+
+volumes:
+  meus-dados:
