@@ -5,6 +5,7 @@ Este módulo contém a classe B3Pipeline que orquestra
 todo o processamento de dados de opções da B3.
 """
 
+import numpy as np
 import pandas as pd
 from datetime import datetime, timedelta
 from typing import List, Optional
@@ -118,9 +119,13 @@ class B3Pipeline:
         return underlying
 
     def _calculate_historical_vol(self, underlying_data: pd.DataFrame) -> pd.DataFrame:
-        """Calcula volatilidade histórica."""
+        """Calcula volatilidade histórica e retorno logarítmico semanal."""
         underlying_data["vol_hist"] = calculate_historical_vol(
             underlying_data["preco_ativo"], window=20
+        )
+        underlying_data["weekly_log_return"] = np.log(
+            underlying_data["preco_ativo"]
+            / underlying_data["preco_ativo"].shift(5)
         )
         return underlying_data
 
@@ -161,6 +166,36 @@ class B3Pipeline:
                     option_type=option_row["option_type"],
                 )
 
+                # Se IV falhar, mantém valores nulos de p e preço modificado
+                p_calibrado, p_calibrado_metodo = (None, None)
+                bs_preco_modificado = np.nan
+                bs_preco_modificado_erro_abs = np.nan
+                bs_preco_modificado_erro_rel = np.nan
+
+                if iv is not None and not pd.isna(iv):
+                    p_calibrado, p_calibrado_metodo = self.pricing_model.resolve_p_por_preco(
+                        S=underlying_price,
+                        K=option_row["strike"],
+                        T=days_to_expiry / 252,
+                        r=selic_rate,
+                        sigma=iv,
+                        preco_mkt=option_row["close_price"],
+                    )
+
+                    if p_calibrado is not None and not pd.isna(p_calibrado):
+                        bs_preco_modificado = self.pricing_model.price_modificado(
+                            S=underlying_price,
+                            K=option_row["strike"],
+                            T=days_to_expiry / 252,
+                            r=selic_rate,
+                            sigma=iv,
+                            p=p_calibrado,
+                        )
+
+                        if not pd.isna(bs_preco_modificado):
+                            bs_preco_modificado_erro_abs = bs_preco_modificado - option_row["close_price"]
+                            bs_preco_modificado_erro_rel = bs_preco_modificado_erro_abs / option_row["close_price"] if option_row["close_price"] else np.nan
+
                 # Criar objeto OptionData
                 option_data = OptionData(
                     ticker=option_row["ticker"],
@@ -175,7 +210,13 @@ class B3Pipeline:
                     underlying_price=underlying_price,
                     implied_vol=iv,
                     historical_vol=vol_hist,
+                    weekly_log_return=underlying_row["weekly_log_return"].iloc[0] if "weekly_log_return" in underlying_row.columns else None,
                     days_to_expiry=days_to_expiry,
+                    p_calibrado=p_calibrado,
+                    p_calibrado_metodo=p_calibrado_metodo,
+                    bs_preco_modificado=bs_preco_modificado,
+                    bs_preco_modificado_erro_abs=bs_preco_modificado_erro_abs,
+                    bs_preco_modificado_erro_rel=bs_preco_modificado_erro_rel,
                 )
 
                 processed_options.append(option_data)
@@ -197,10 +238,12 @@ class B3Pipeline:
         # Relatório resumo por período
         summary = df.groupby(pd.Grouper(key="trade_date", freq="D")).agg({
             "implied_vol": ["mean", "std", "count"],
-            "historical_vol": "mean"
+            "historical_vol": "mean",
+            "weekly_log_return": "mean"
         }).round(4)
 
-        summary.columns = ["iv_mean", "iv_std", "count", "hv_mean"]
+        # Ajuste de nomes: 5 colunas esperadas (mean/std/count + hv_mean + weekly_log_return_mean)
+        summary.columns = ["iv_mean", "iv_std", "count", "hv_mean", "weekly_log_return_mean"]
         summary = summary.reset_index()
 
         # Salvar relatórios
@@ -216,4 +259,4 @@ class B3Pipeline:
             return
 
         df = pd.DataFrame([opt.__dict__ for opt in options])
-        self.db_repo.upsert_options(df)
+        self.db_repo.upsert_options_test(df)

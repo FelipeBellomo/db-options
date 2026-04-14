@@ -25,7 +25,13 @@ class OptionData:
     underlying_price: float | None = None
     implied_vol: float | None = None
     historical_vol: float | None = None
+    weekly_log_return: float | None = None
     days_to_expiry: int | None = None
+    p_calibrado: float | None = None
+    p_calibrado_metodo: str | None = None
+    bs_preco_modificado: float | None = None
+    bs_preco_modificado_erro_abs: float | None = None
+    bs_preco_modificado_erro_rel: float | None = None
 
 
 @dataclass

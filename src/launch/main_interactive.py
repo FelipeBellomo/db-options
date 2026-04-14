@@ -15,7 +15,15 @@ from pathlib import Path
 project_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(project_root / "src"))
 
-from services.pipeline import B3Pipeline
+try:
+    from services.pipeline import B3Pipeline
+except ModuleNotFoundError as e:
+    missing_pkg = e.name
+    print(f"Erro: módulo requerido não encontrado: {missing_pkg}")
+    print("Por favor ative seu virtualenv e instale dependências:")
+    print("  source .venv/bin/activate")
+    print("  pip install -r requirements.txt")
+    sys.exit(1)
 
 
 def main():

@@ -495,6 +495,12 @@ def main(cotahist_path: str):
         underlying_daily_full["bova11_close"], 126
     )
 
+    # Retorno logarítmico semanal (5 pregões)
+    underlying_daily_full["weekly_log_return"] = np.log(
+        underlying_daily_full["bova11_close"]
+        / underlying_daily_full["bova11_close"].shift(5)
+    )
+
     # Recorte do período de interesse (últimos 7 dias)
     options_period = options[
         (options["trade_date"] >= start_date) & (options["trade_date"] <= end_date)
@@ -567,6 +573,7 @@ def main(cotahist_path: str):
                 "sigma_21",
                 "sigma_63",
                 "sigma_126",
+                "weekly_log_return",
             ]
         ],
         on="trade_date",

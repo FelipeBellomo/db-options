@@ -78,7 +78,7 @@ def main():
             "port": args.db_port,
         }
         db = DBRepository(**db_config)
-        db.upsert_options(df)
+        db.upsert_options_test(df)
         db.close()
 
         print(f"Importação de CSV realizada com sucesso em {csv_path}.")
