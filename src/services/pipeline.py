@@ -87,7 +87,11 @@ class B3Pipeline:
         # 8. Persistir no banco (opcional)
         if self.db_repo is not None:
             print("Persistindo dados no banco...")
-            self._persist_to_db(processed_options)
+            self._persist_to_db(processed_options, "bova11_options_historico")
+            max_date = max(opt.trade_date for opt in processed_options)
+            cutoff_date = max_date - timedelta(days=7)
+            options_7dias = [opt for opt in processed_options if opt.trade_date >= cutoff_date]
+            self._persist_to_db(options_7dias, "bova11_options_7dias")
             self.db_repo.close()
 
         print("Pipeline concluído!")
@@ -122,6 +126,15 @@ class B3Pipeline:
         """Calcula volatilidade histórica e retorno logarítmico semanal."""
         underlying_data["vol_hist"] = calculate_historical_vol(
             underlying_data["preco_ativo"], window=20
+        )
+        underlying_data["sigma_21"] = calculate_historical_vol(
+            underlying_data["preco_ativo"], window=21
+        )
+        underlying_data["sigma_63"] = calculate_historical_vol(
+            underlying_data["preco_ativo"], window=63
+        )
+        underlying_data["sigma_126"] = calculate_historical_vol(
+            underlying_data["preco_ativo"], window=126
         )
         underlying_data["weekly_log_return"] = np.log(
             underlying_data["preco_ativo"]
@@ -196,6 +209,13 @@ class B3Pipeline:
                             bs_preco_modificado_erro_abs = bs_preco_modificado - option_row["close_price"]
                             bs_preco_modificado_erro_rel = bs_preco_modificado_erro_abs / option_row["close_price"] if option_row["close_price"] else np.nan
 
+                sigma_21 = underlying_row["sigma_21"].iloc[0] if "sigma_21" in underlying_row.columns else None
+                sigma_63 = underlying_row["sigma_63"].iloc[0] if "sigma_63" in underlying_row.columns else None
+                sigma_126 = underlying_row["sigma_126"].iloc[0] if "sigma_126" in underlying_row.columns else None
+                iv_minus_hv21 = iv - sigma_21 if iv is not None and not pd.isna(iv) and sigma_21 is not None and not pd.isna(sigma_21) else np.nan
+                iv_minus_hv63 = iv - sigma_63 if iv is not None and not pd.isna(iv) and sigma_63 is not None and not pd.isna(sigma_63) else np.nan
+                iv_minus_hv126 = iv - sigma_126 if iv is not None and not pd.isna(iv) and sigma_126 is not None and not pd.isna(sigma_126) else np.nan
+
                 # Criar objeto OptionData
                 option_data = OptionData(
                     ticker=option_row["ticker"],
@@ -210,6 +230,12 @@ class B3Pipeline:
                     underlying_price=underlying_price,
                     implied_vol=iv,
                     historical_vol=vol_hist,
+                    sigma_21=sigma_21,
+                    sigma_63=sigma_63,
+                    sigma_126=sigma_126,
+                    iv_minus_hv21=iv_minus_hv21,
+                    iv_minus_hv63=iv_minus_hv63,
+                    iv_minus_hv126=iv_minus_hv126,
                     weekly_log_return=underlying_row["weekly_log_return"].iloc[0] if "weekly_log_return" in underlying_row.columns else None,
                     days_to_expiry=days_to_expiry,
                     p_calibrado=p_calibrado,
@@ -254,9 +280,10 @@ class B3Pipeline:
 
         print(f"Relatórios salvos em {output_dir}/")
 
-    def _persist_to_db(self, options):
+    def _persist_to_db(self, options, table_name: str):
         if not self.db_repo or not options:
             return
 
         df = pd.DataFrame([opt.__dict__ for opt in options])
-        self.db_repo.upsert_options_test(df)
+        self.db_repo._ensure_table_exists(table_name)
+        self.db_repo.upsert_options(df, table_name)

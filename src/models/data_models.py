@@ -27,6 +27,12 @@ class OptionData:
     historical_vol: float | None = None
     weekly_log_return: float | None = None
     days_to_expiry: int | None = None
+    sigma_21: float | None = None
+    sigma_63: float | None = None
+    sigma_126: float | None = None
+    iv_minus_hv21: float | None = None
+    iv_minus_hv63: float | None = None
+    iv_minus_hv126: float | None = None
     p_calibrado: float | None = None
     p_calibrado_metodo: str | None = None
     bs_preco_modificado: float | None = None

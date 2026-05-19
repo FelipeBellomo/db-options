@@ -7,8 +7,8 @@ import sys
 from pathlib import Path
 
 # Adicionar src ao path
-project_root = Path(__file__).resolve().parent
-sys.path.insert(0, str(project_root / "src"))
+project_root = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(project_root))
 
 import pandas as pd
 from repositories.db_repository import DBRepository
